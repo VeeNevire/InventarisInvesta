@@ -970,10 +970,10 @@ function ReceiptUpload({ file, error, onChange }: ReceiptUploadProps) {
             <div className="flex items-baseline justify-between gap-2">
                 <span className="flex flex-col gap-0.5">
                     <span className="text-sm font-medium text-ink-700">
-                        Foto nota pembelian
+                        Foto Bukti Barang
                     </span>
                     <span className="text-xs text-ink-500">
-                        Nota, kuitansi, atau struk dari toko
+                       Foto Barang saat diterima
                     </span>
                 </span>
                 <span className="text-xs text-ink-500">
@@ -1051,7 +1051,7 @@ function ReceiptUpload({ file, error, onChange }: ReceiptUploadProps) {
                         <ImageIcon />
                     </span>
                     <span className="text-sm font-semibold text-ink-900">
-                        Unggah atau foto nota
+                        Unggah Atau Foto Barang
                     </span>
                     <span className="text-xs text-ink-500">
                         Klik untuk memilih file, atau tarik foto ke sini. Di HP
