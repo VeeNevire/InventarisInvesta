@@ -8,6 +8,7 @@ import {
     BanIcon,
     ChevronDownIcon,
     ImageIcon,
+    PencilIcon,
     XIcon,
 } from '@/components/icons';
 import { DialogNotes } from '@/components/form-notes';
@@ -506,17 +507,29 @@ function TransactionRow({
                                 />
                             )}
                         </dl>
-                        {transaction.can_cancel && (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={onCancel}
-                                icon={<BanIcon className="size-4" />}
-                                className="text-low-ink hover:bg-low/10"
-                            >
-                                Batalkan transaksi
-                            </Button>
-                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                            {transaction.edit_url && (
+                                <ButtonLink
+                                    href={transaction.edit_url}
+                                    variant="ghost"
+                                    size="sm"
+                                    icon={<PencilIcon className="size-4" />}
+                                >
+                                    Ubah transaksi
+                                </ButtonLink>
+                            )}
+                            {transaction.can_cancel && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={onCancel}
+                                    icon={<BanIcon className="size-4" />}
+                                    className="text-low-ink hover:bg-low/10"
+                                >
+                                    Batalkan transaksi
+                                </Button>
+                            )}
+                        </div>
                     </div>
                 </div>
             )}

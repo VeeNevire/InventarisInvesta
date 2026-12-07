@@ -1,9 +1,11 @@
 <?php
 
 use App\Enums\AssetStatus;
+use App\Enums\StockTransactionType;
 use App\Models\Asset;
 use App\Models\Item;
 use App\Models\User;
+use App\Services\StockLedger;
 use Database\Seeders\DatabaseSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -31,9 +33,23 @@ test('item list can be filtered by category and stock status', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->component('items/index')
             ->has('items', 2)
-            ->where('items.0.code', 'INVESTA-PLK-2026-PRM-GKC-001')
-            ->where('items.1.code', 'INVESTA-PLK-2026-PRM-KAL-001')
+            ->where('items.0.code', 'INVESTA-PLK-2026-PRM-KAL-001')
+            ->where('items.1.code', 'INVESTA-PLK-2026-PRM-GKC-001')
         );
+});
+
+test('item list shows the most recently received item first', function () {
+    $item = Item::query()->orderBy('id')->firstOrFail();
+
+    app(StockLedger::class)->record(
+        StockTransactionType::Masuk,
+        ['transacted_on' => now()->toDateString(), 'purchased_on' => now()->toDateString(), 'pic_name' => 'Ayu Lestari'],
+        [['item_id' => $item->id, 'quantity' => 1, 'unit_price' => 1000]],
+    );
+
+    $this->get(route('items.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('items.0.code', $item->code));
 });
 
 test('item list can be searched', function () {

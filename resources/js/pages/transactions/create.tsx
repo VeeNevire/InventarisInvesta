@@ -26,8 +26,14 @@ import { formatNumber, formatRupiah } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import { index as transactionsIndex } from '@/routes/transactions';
-import { store as incomingStore } from '@/routes/transactions/incoming';
-import { store as outgoingStore } from '@/routes/transactions/outgoing';
+import {
+    store as incomingStore,
+    update as incomingUpdate,
+} from '@/routes/transactions/incoming';
+import {
+    store as outgoingStore,
+    update as outgoingUpdate,
+} from '@/routes/transactions/outgoing';
 import type { FormItemOption } from '@/types';
 import { Select } from '@/components/ui/select';
 import { Autocomplete } from '@/components/ui/autocomplete';
@@ -44,6 +50,21 @@ type TransactionCreateProps = {
     divisions: { id: number; name: string }[];
     categories: { id: number; code: string; name: string }[];
     units: string[];
+    editing: EditingTransaction | null;
+};
+
+/** A recorded transaction loaded into the form to fix a data entry mistake. */
+type EditingTransaction = {
+    number: string;
+    transacted_on: string;
+    purchased_on: string;
+    supplier_name: string;
+    pic_name: string;
+    employee_id: number | null;
+    purpose: string;
+    notes: string;
+    receipt_url: string | null;
+    lines: { item_id: number; quantity: number; unit_price: number }[];
 };
 
 type NewItemInput = {
@@ -103,6 +124,7 @@ export default function TransactionCreate({
     divisions,
     categories,
     units,
+    editing,
 }: TransactionCreateProps) {
     const isIncoming = type === 'masuk';
     const itemsById = useMemo(
@@ -112,17 +134,43 @@ export default function TransactionCreate({
 
     const initialItem = items.find((item) => item.code === preselectedItem);
 
-    const form = useForm<FormData>({
-        transacted_on: today,
-        purchased_on: today,
-        supplier_name: '',
-        pic_name: '',
-        receipt: null,
-        employee: null,
-        purpose: '',
-        notes: '',
-        lines: initialItem ? [existingLine(initialItem, isIncoming)] : [],
-    });
+    const form = useForm<FormData>(
+        editing
+            ? {
+                  transacted_on: editing.transacted_on,
+                  purchased_on: editing.purchased_on,
+                  supplier_name: editing.supplier_name,
+                  pic_name: editing.pic_name,
+                  receipt: null,
+                  employee: editing.employee_id
+                      ? { kind: 'existing', id: editing.employee_id }
+                      : null,
+                  purpose: editing.purpose,
+                  notes: editing.notes,
+                  lines: editing.lines.map((line) => ({
+                      key: nextKey(),
+                      item_id: line.item_id,
+                      new_item: null,
+                      quantity: String(line.quantity),
+                      unit_price: isIncoming ? String(line.unit_price) : '',
+                      subtotal: '',
+                      photo: null,
+                  })),
+              }
+            : {
+                  transacted_on: today,
+                  purchased_on: today,
+                  supplier_name: '',
+                  pic_name: '',
+                  receipt: null,
+                  employee: null,
+                  purpose: '',
+                  notes: '',
+                  lines: initialItem
+                      ? [existingLine(initialItem, isIncoming)]
+                      : [],
+              },
+    );
 
     const errors = form.errors as Record<string, string | undefined>;
 
@@ -218,6 +266,7 @@ export default function TransactionCreate({
         event.preventDefault();
 
         form.transform((data) => ({
+            ...(editing ? { _method: 'put' } : {}),
             transacted_on: data.transacted_on,
             notes: data.notes,
             pic_name: data.pic_name,
@@ -252,12 +301,20 @@ export default function TransactionCreate({
             })),
         }));
 
-        form.post(isIncoming ? incomingStore.url() : outgoingStore.url(), {
-            preserveScroll: true,
-        });
+        const url = editing
+            ? (isIncoming ? incomingUpdate : outgoingUpdate).url(editing.number)
+            : (isIncoming ? incomingStore : outgoingStore).url();
+
+        // Sent as POST with `_method: put` so the receipt photo can still be uploaded.
+        form.post(url, { preserveScroll: true });
     }
 
-    const title = isIncoming ? 'Catat Barang Masuk' : 'Catat Barang Keluar';
+    const title = editing
+        ? `Ubah ${isIncoming ? 'Barang Masuk' : 'Barang Keluar'} ${editing.number}`
+        : isIncoming
+          ? 'Catat Barang Masuk'
+          : 'Catat Barang Keluar';
+    const hasReceipt = Boolean(form.data.receipt || editing?.receipt_url);
 
     return (
         <AppLayout
@@ -265,7 +322,13 @@ export default function TransactionCreate({
             breadcrumbs={[
                 { title: 'Beranda', href: dashboard.url() },
                 { title: 'Transaksi', href: transactionsIndex.url() },
-                { title: isIncoming ? 'Barang masuk' : 'Barang keluar' },
+                {
+                    title: editing
+                        ? `Ubah ${editing.number}`
+                        : isIncoming
+                          ? 'Barang masuk'
+                          : 'Barang keluar',
+                },
             ]}
         >
             <PageHeader
@@ -293,6 +356,17 @@ export default function TransactionCreate({
                         : 'Catat barang yang diambil dari gudang, siapa penerimanya, dan untuk apa.'
                 }
             />
+
+            {editing && (
+                <div className="mb-4">
+                    <Notice tone="amber">
+                        Fitur ubah transaksi hanya aktif selama masa
+                        pengembangan dan akan hilang setelah aplikasi
+                        diluncurkan. Setelah disimpan, stok semua barang di
+                        transaksi ini dihitung ulang.
+                    </Notice>
+                </div>
+            )}
 
             {isIncoming ? (
                 <FormNotes
@@ -515,6 +589,21 @@ export default function TransactionCreate({
                                             form.setData('receipt', file)
                                         }
                                     />
+                                    {editing?.receipt_url &&
+                                        !form.data.receipt && (
+                                            <p className="mt-2 text-xs text-ink-500">
+                                                Nota lama tetap dipakai jika
+                                                tidak memilih foto baru.{' '}
+                                                <a
+                                                    href={editing.receipt_url}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="font-semibold text-brand-700 hover:underline"
+                                                >
+                                                    Lihat nota lama
+                                                </a>
+                                            </p>
+                                        )}
                                 </div>
                             )}
                         </div>
@@ -656,14 +745,12 @@ export default function TransactionCreate({
                                     <dd
                                         className={cn(
                                             'font-semibold',
-                                            form.data.receipt
+                                            hasReceipt
                                                 ? 'text-ok'
                                                 : 'text-ink-400',
                                         )}
                                     >
-                                        {form.data.receipt
-                                            ? 'Terlampir'
-                                            : 'Belum ada'}
+                                        {hasReceipt ? 'Terlampir' : 'Belum ada'}
                                     </dd>
                                 </div>
                             )}
@@ -697,9 +784,11 @@ export default function TransactionCreate({
                         >
                             {form.processing
                                 ? 'Menyimpan…'
-                                : isIncoming
-                                  ? 'Simpan barang masuk'
-                                  : 'Simpan barang keluar'}
+                                : editing
+                                  ? 'Simpan perubahan'
+                                  : isIncoming
+                                    ? 'Simpan barang masuk'
+                                    : 'Simpan barang keluar'}
                         </Button>
                         {form.progress && (
                             <progress
@@ -879,8 +968,13 @@ function ReceiptUpload({ file, error, onChange }: ReceiptUploadProps) {
     return (
         <div className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-2">
-                <span className="text-sm font-medium text-ink-700">
-                    Foto nota / bukti terima
+                <span className="flex flex-col gap-0.5">
+                    <span className="text-sm font-medium text-ink-700">
+                        Foto nota pembelian
+                    </span>
+                    <span className="text-xs text-ink-500">
+                        Nota, kuitansi, atau struk dari toko
+                    </span>
                 </span>
                 <span className="text-xs text-ink-500">
                     JPG, PNG, WEBP · maks. 5 MB

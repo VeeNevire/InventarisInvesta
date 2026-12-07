@@ -25,7 +25,7 @@ use Inertia\Response;
 class ItemController extends Controller
 {
     /**
-     * List consumable items with search, category and stock status filters.
+     * List consumable items, most recently received first, with search, category and stock status filters.
      */
     public function index(Request $request): Response
     {
@@ -43,7 +43,9 @@ class ItemController extends Controller
                     ->orWhere('variant', 'like', "%{$search}%"),
             ))
             ->when($filters['category'], fn (Builder $query, string $code) => $query->whereHas('category', fn (Builder $category) => $category->where('code', $code)->orWhereHas('parent', fn (Builder $parent) => $parent->where('code', $code))))
-            ->orderBy('code')
+            ->orderByDesc($this->lastIncoming('stock_transactions.transacted_on'))
+            ->orderByDesc($this->lastIncoming('stock_transactions.id'))
+            ->latest('id')
             ->get()
             ->when($filters['status'], fn ($items, string $status) => $items->filter(
                 fn (Item $item): bool => $item->stockStatus()->value === $status,
@@ -204,5 +206,21 @@ class ItemController extends Controller
                 ]),
             'units' => Item::query()->distinct()->orderBy('unit')->pluck('unit'),
         ];
+    }
+
+    /**
+     * Subquery for the latest value of a column among the item's active
+     * incoming transactions, used to sort the most recently received items first.
+     *
+     * @return Builder<StockTransactionLine>
+     */
+    private function lastIncoming(string $column): Builder
+    {
+        return StockTransactionLine::query()
+            ->selectRaw("MAX({$column})")
+            ->join('stock_transactions', 'stock_transactions.id', '=', 'stock_transaction_lines.stock_transaction_id')
+            ->whereColumn('stock_transaction_lines.item_id', 'items.id')
+            ->where('stock_transactions.type', StockTransactionType::Masuk)
+            ->whereNull('stock_transactions.cancelled_at');
     }
 }

@@ -50,17 +50,44 @@ class StockLedger
                 'recorded_by' => $recorder?->id,
             ]);
 
-            foreach ($lines as $line) {
-                $transaction->lines()->create([
-                    'item_id' => $line['item_id'],
-                    'quantity' => $type === StockTransactionType::Keluar ? -$line['quantity'] : $line['quantity'],
-                    'unit_price' => $type === StockTransactionType::Masuk ? ($line['unit_price'] ?? 0) : 0,
-                    'note' => $line['note'] ?? null,
-                ]);
-            }
+            $this->createLines($transaction, $lines);
 
             $this->recalculateOrFail($items, fn (int $index, Item $item): array => [
                 "lines.{$index}.quantity" => "Stok {$item->name} tidak cukup. Sisa {$item->current_stock} {$item->unit}.",
+            ], $lines);
+
+            return $transaction;
+        });
+    }
+
+    /**
+     * Replace the details and lines of a recorded transaction, then replay the
+     * stock of every item it touched before or after the change. Its number
+     * and type stay the same. Throws a validation error, and changes nothing,
+     * when the new lines would take an item's stock below zero.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @param  list<array{item_id: int, quantity: int, unit_price?: float|int|string|null, note?: string|null}>  $lines
+     *
+     * @throws ValidationException
+     */
+    public function revise(StockTransaction $transaction, array $attributes, array $lines): StockTransaction
+    {
+        return DB::transaction(function () use ($transaction, $attributes, $lines): StockTransaction {
+            $previousItemIds = $transaction->lines()->pluck('item_id')->all();
+
+            $items = Item::query()
+                ->whereIn('id', [...$previousItemIds, ...array_column($lines, 'item_id')])
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $transaction->update($attributes);
+            $transaction->lines()->delete();
+            $this->createLines($transaction, $lines);
+
+            $this->recalculateOrFail($items, fn (int $index, Item $item): array => [
+                "lines.{$index}.quantity" => "Perubahan ini membuat stok {$item->name} menjadi minus. Sisa sebelum diubah {$item->current_stock} {$item->unit}.",
             ], $lines);
 
             return $transaction;
@@ -167,6 +194,23 @@ class StockLedger
         $sequence = $lastNumber ? ((int) substr($lastNumber, -4)) + 1 : 1;
 
         return $prefix.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Store the lines of a transaction, signing each quantity by its type.
+     *
+     * @param  list<array{item_id: int, quantity: int, unit_price?: float|int|string|null, note?: string|null}>  $lines
+     */
+    private function createLines(StockTransaction $transaction, array $lines): void
+    {
+        foreach ($lines as $line) {
+            $transaction->lines()->create([
+                'item_id' => $line['item_id'],
+                'quantity' => $transaction->type === StockTransactionType::Keluar ? -$line['quantity'] : $line['quantity'],
+                'unit_price' => $transaction->type === StockTransactionType::Masuk ? ($line['unit_price'] ?? 0) : 0,
+                'note' => $line['note'] ?? null,
+            ]);
+        }
     }
 
     /**

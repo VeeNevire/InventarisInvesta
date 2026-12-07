@@ -8,6 +8,7 @@ use App\Http\Requests\StoreIncomingTransactionRequest;
 use App\Models\Category;
 use App\Models\Item;
 use App\Models\StockTransaction;
+use App\Models\StockTransactionLine;
 use App\Models\Supplier;
 use App\Services\StockLedger;
 use App\Support\ItemCodeGenerator;
@@ -28,11 +29,56 @@ class IncomingTransactionController extends Controller
     public function create(Request $request, TransactionFormOptions $options): Response
     {
         return Inertia::render('transactions/create', [
+            ...$this->formProps($options),
+            'items' => $options->items(),
+            'preselectedItem' => $request->string('barang')->value() ?: null,
+            'editing' => null,
+        ]);
+    }
+
+    /**
+     * Form prefilled with a recorded incoming transaction, to fix a data entry mistake.
+     */
+    public function edit(StockTransaction $transaction, TransactionFormOptions $options): Response
+    {
+        abort_unless($transaction->type === StockTransactionType::Masuk, 404);
+
+        $transaction->load(['lines', 'supplier']);
+
+        return Inertia::render('transactions/create', [
+            ...$this->formProps($options),
+            'items' => $options->items(),
+            'preselectedItem' => null,
+            'editing' => [
+                'number' => $transaction->number,
+                'transacted_on' => $transaction->transacted_on->toDateString(),
+                'purchased_on' => ($transaction->purchased_on ?? $transaction->transacted_on)->toDateString(),
+                'supplier_name' => $transaction->supplier?->name ?? '',
+                'pic_name' => $transaction->pic_name ?? '',
+                'employee_id' => null,
+                'purpose' => '',
+                'notes' => $transaction->notes ?? '',
+                'receipt_url' => $transaction->receipt_path ? route('transactions.receipt', $transaction->number, absolute: false) : null,
+                'lines' => $transaction->lines->map(fn (StockTransactionLine $line): array => [
+                    'item_id' => $line->item_id,
+                    'quantity' => $line->quantity,
+                    'unit_price' => (float) $line->unit_price,
+                ])->values(),
+            ],
+        ]);
+    }
+
+    /**
+     * Props shared by the create and edit forms.
+     *
+     * @return array<string, mixed>
+     */
+    private function formProps(TransactionFormOptions $options): array
+    {
+        return [
             'type' => StockTransactionType::Masuk->value,
             'today' => now()->toDateString(),
-            'items' => $options->items(),
             'pics' => $options->pics(),
-            'preselectedItem' => $request->string('barang')->value() ?: null,
             'suppliers' => Supplier::query()->orderBy('name')->pluck('name'),
             'employees' => [],
             'divisions' => [],
@@ -49,10 +95,57 @@ class IncomingTransactionController extends Controller
                 ->sortBy('name')
                 ->values(),
             'units' => Item::query()->distinct()->orderBy('unit')->pluck('unit'),
-        ]);
+        ];
     }
 
     public function store(StoreIncomingTransactionRequest $request, StockLedger $ledger, ItemCodeGenerator $codes): RedirectResponse
+    {
+        $transaction = $this->persist($request, $codes, fn (array $attributes, array $lines): StockTransaction => $ledger->record(
+            StockTransactionType::Masuk,
+            $attributes,
+            $lines,
+            $request->user(),
+        ));
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => "Barang masuk {$transaction->number} tersimpan. Stok sudah diperbarui.",
+        ]);
+
+        return to_route('transactions.index');
+    }
+
+    public function update(StoreIncomingTransactionRequest $request, StockTransaction $transaction, StockLedger $ledger, ItemCodeGenerator $codes): RedirectResponse
+    {
+        abort_unless($transaction->type === StockTransactionType::Masuk, 404);
+
+        $previousReceiptPath = $transaction->receipt_path;
+
+        $this->persist($request, $codes, fn (array $attributes, array $lines): StockTransaction => $ledger->revise(
+            $transaction,
+            [...$attributes, 'receipt_path' => $attributes['receipt_path'] ?? $previousReceiptPath],
+            $lines,
+        ));
+
+        if ($transaction->receipt_path !== $previousReceiptPath && $previousReceiptPath) {
+            Storage::disk('local')->delete($previousReceiptPath);
+        }
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => "Barang masuk {$transaction->number} diperbarui. Stok sudah dihitung ulang.",
+        ]);
+
+        return to_route('transactions.index');
+    }
+
+    /**
+     * Store the uploads, create any new items and hand the transaction details
+     * to the ledger. Uploaded files are removed again when saving fails.
+     *
+     * @param  callable(array<string, mixed>, list<array{item_id: int, quantity: int, unit_price: float}>): StockTransaction  $save
+     */
+    private function persist(StoreIncomingTransactionRequest $request, ItemCodeGenerator $codes, callable $save): StockTransaction
     {
         $receipt = $request->file('receipt');
 
@@ -65,7 +158,7 @@ class IncomingTransactionController extends Controller
         $storedPhotos = [];
 
         try {
-            $transaction = DB::transaction(function () use ($request, $ledger, $codes, $receiptPath, &$storedPhotos): StockTransaction {
+            return DB::transaction(function () use ($request, $codes, $save, $receiptPath, &$storedPhotos): StockTransaction {
                 $lines = [];
 
                 /** @var array<int, array{item_id?: int|string|null, new_item?: array{name: string, variant?: string|null, category_id: int|string, unit: string, location?: string|null, minimum_stock?: int|string|null}|null, quantity: int|string, unit_price: float|int|string}> $validatedLines */
@@ -90,8 +183,7 @@ class IncomingTransactionController extends Controller
                     ];
                 }
 
-                return $ledger->record(
-                    StockTransactionType::Masuk,
+                return $save(
                     [
                         'transacted_on' => $request->validated('transacted_on'),
                         'purchased_on' => $request->validated('purchased_on'),
@@ -101,7 +193,6 @@ class IncomingTransactionController extends Controller
                         'notes' => $request->validated('notes'),
                     ],
                     $lines,
-                    $request->user(),
                 );
             });
         } catch (Throwable $exception) {
@@ -113,13 +204,6 @@ class IncomingTransactionController extends Controller
 
             throw $exception;
         }
-
-        Inertia::flash('toast', [
-            'type' => 'success',
-            'message' => "Barang masuk {$transaction->number} tersimpan. Stok sudah diperbarui.",
-        ]);
-
-        return to_route('transactions.index');
     }
 
     /**

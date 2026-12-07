@@ -145,6 +145,8 @@ export type TransactionHistoryEntry = Omit<StockTransaction, 'lines'> & {
     pic_name: string | null;
     cancelled_by: string | null;
     can_cancel: boolean;
+    /** Only set while transaction editing is switched on (development). */
+    edit_url: string | null;
     lines: (TransactionLine & { unit_price: number })[];
 };
 

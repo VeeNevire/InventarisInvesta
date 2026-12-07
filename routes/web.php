@@ -96,6 +96,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/transaksi/masuk', [IncomingTransactionController::class, 'store'])->name('transactions.incoming.store');
     Route::get('/transaksi/keluar/baru', [OutgoingTransactionController::class, 'create'])->name('transactions.outgoing.create');
     Route::post('/transaksi/keluar', [OutgoingTransactionController::class, 'store'])->name('transactions.outgoing.store');
+    Route::middleware('can:update,transaction')->group(function () {
+        Route::get('/transaksi/masuk/{transaction:number}/ubah', [IncomingTransactionController::class, 'edit'])->name('transactions.incoming.edit');
+        Route::put('/transaksi/masuk/{transaction:number}', [IncomingTransactionController::class, 'update'])->name('transactions.incoming.update');
+        Route::get('/transaksi/keluar/{transaction:number}/ubah', [OutgoingTransactionController::class, 'edit'])->name('transactions.outgoing.edit');
+        Route::put('/transaksi/keluar/{transaction:number}', [OutgoingTransactionController::class, 'update'])->name('transactions.outgoing.update');
+    });
     Route::get('/transaksi/{transaction:number}/nota', TransactionReceiptController::class)->name('transactions.receipt');
     Route::post('/transaksi/{transaction:number}/batal', CancelStockTransactionController::class)->name('transactions.cancel');
 

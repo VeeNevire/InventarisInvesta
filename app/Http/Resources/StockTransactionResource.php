@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\StockTransactionType;
 use App\Models\StockTransaction;
 use App\Models\StockTransactionLine;
 use Illuminate\Http\Request;
@@ -37,6 +38,9 @@ class StockTransactionResource extends JsonResource
             'recorded_by' => $this->whenLoaded('recorder', fn () => $this->recorder?->name),
             'cancelled_by' => $this->whenLoaded('canceller', fn () => $this->canceller?->name),
             'can_cancel' => $request->user()?->can('cancel', $this->resource) ?? false,
+            'edit_url' => ($request->user()?->can('update', $this->resource) ?? false)
+                ? route($this->type === StockTransactionType::Masuk ? 'transactions.incoming.edit' : 'transactions.outgoing.edit', $this->number, absolute: false)
+                : null,
             'lines' => $this->whenLoaded('lines', fn () => $this->lines->map(fn (StockTransactionLine $line) => [
                 'item_code' => $line->item->code,
                 'item_name' => trim($line->item->name.' '.($line->item->variant ?? '')),
