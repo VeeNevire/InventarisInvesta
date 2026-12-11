@@ -27,7 +27,7 @@ class UserController extends Controller
                     'name' => $user->name,
                     'email' => $user->email,
                     'role' => $user->role->value,
-                    'permissions' => $user->isAdmin() ? [] : ($user->permissions ?? []),
+                    'permissions' => ($user->isAdmin() || $user->isSubAdmin()) ? [] : ($user->permissions ?? []),
                     'is_current' => $user->is($request->user()),
                     'can_delete' => ! $user->is($request->user()) && ! ($user->isAdmin() && $adminCount <= 1),
                 ]),

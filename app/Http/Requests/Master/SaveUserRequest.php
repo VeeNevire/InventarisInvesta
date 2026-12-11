@@ -57,14 +57,14 @@ class SaveUserRequest extends FormRequest
     }
 
     /**
-     * The ticked permissions, kept only for Sekretaris accounts since admins
-     * already have every permission.
+     * The ticked permissions, kept only for Sekretaris accounts since Admins
+     * and Sub Admins already have every operational permission.
      *
      * @return array<int, string>
      */
     public function permissions(): array
     {
-        if ($this->input('role') === UserRole::Admin->value) {
+        if (in_array($this->input('role'), [UserRole::Admin->value, UserRole::SubAdmin->value], true)) {
             return [];
         }
 

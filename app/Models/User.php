@@ -38,12 +38,18 @@ class User extends Authenticatable
         return $this->role === UserRole::Admin;
     }
 
+    public function isSubAdmin(): bool
+    {
+        return $this->role === UserRole::SubAdmin;
+    }
+
     /**
-     * Admins can do everything; a Sekretaris only what was ticked for them.
+     * Admins and Sub Admins have every operational and master data permission;
+     * a Sekretaris only has what was ticked for them.
      */
     public function hasPermission(Permission $permission): bool
     {
-        return $this->isAdmin() || in_array($permission->value, $this->permissions ?? [], true);
+        return $this->isAdmin() || $this->isSubAdmin() || in_array($permission->value, $this->permissions ?? [], true);
     }
 
     /**
@@ -51,7 +57,7 @@ class User extends Authenticatable
      */
     public function canAccessMasterData(): bool
     {
-        return $this->isAdmin() || collect(Permission::cases())
+        return $this->isAdmin() || $this->isSubAdmin() || collect(Permission::cases())
             ->contains(fn (Permission $permission): bool => $permission->isMasterData() && $this->hasPermission($permission));
     }
 

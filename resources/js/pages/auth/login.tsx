@@ -117,8 +117,8 @@ export default function Login() {
                                 <span className="text-brand-700">Investa</span>
                             </h1>
                             <p className="text-sm text-ink-500">
-                                Khusus Admin dan Sekretaris. Gunakan akun yang
-                                diberikan admin.
+                                Khusus Admin, Sub Admin, dan Sekretaris. Gunakan
+                                akun yang diberikan admin.
                             </p>
                         </div>
                     </div>

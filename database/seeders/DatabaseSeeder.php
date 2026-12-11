@@ -20,6 +20,11 @@ class DatabaseSeeder extends Seeder
             'email' => 'admin@inventarisinvesta.test',
         ]);
 
+        User::factory()->subAdmin()->create([
+            'name' => 'Sub Admin Gudang',
+            'email' => 'subadmin@inventarisinvesta.test',
+        ]);
+
         User::factory()->create([
             'name' => 'Ayu Lestari',
             'email' => 'sekretaris@inventarisinvesta.test',

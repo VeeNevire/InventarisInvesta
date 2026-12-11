@@ -20,7 +20,7 @@ class AccountController extends Controller
         $user = $request->user();
 
         return Inertia::render('settings', [
-            'grantedPermissions' => $user->isAdmin() ? [] : collect(Permission::cases())
+            'grantedPermissions' => ($user->isAdmin() || $user->isSubAdmin()) ? [] : collect(Permission::cases())
                 ->filter(fn (Permission $permission): bool => $user->hasPermission($permission))
                 ->map(fn (Permission $permission): string => $permission->label())
                 ->values()

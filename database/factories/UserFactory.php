@@ -42,6 +42,13 @@ class UserFactory extends Factory
         ]);
     }
 
+    public function subAdmin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::SubAdmin,
+        ]);
+    }
+
     /**
      * Indicate that the model's email address should be unverified.
      */

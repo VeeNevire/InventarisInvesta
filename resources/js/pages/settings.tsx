@@ -10,7 +10,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Badge } from '@/components/ui/status-badge';
 import { Switch } from '@/components/ui/switch';
 import AppLayout from '@/layouts/app-layout';
-import { initials } from '@/lib/format';
+import { formatRoleLabel, initials } from '@/lib/format';
 import { dashboard, guide } from '@/routes';
 import { preference as guidePreference } from '@/routes/guide';
 import { update as updatePassword } from '@/routes/settings/password';
@@ -26,6 +26,8 @@ export default function Settings({
         user?.show_guide_on_login ?? true,
     );
     const isAdmin = user?.role === 'admin';
+    const isSubAdmin = user?.role === 'sub_admin';
+    const hasFullOperationalAccess = isAdmin || isSubAdmin;
 
     function changeGuidePreference(checked: boolean) {
         setShowGuideOnLogin(checked);
@@ -207,8 +209,16 @@ export default function Settings({
                                     {user?.name}
                                 </span>
                                 <span>
-                                    <Badge tone={isAdmin ? 'blue' : 'gray'}>
-                                        {isAdmin ? 'Admin' : 'Sekretaris'}
+                                    <Badge
+                                        tone={
+                                            isAdmin
+                                                ? 'blue'
+                                                : isSubAdmin
+                                                  ? 'green'
+                                                  : 'gray'
+                                        }
+                                    >
+                                        {formatRoleLabel(user?.role)}
                                     </Badge>
                                 </span>
                             </div>
@@ -217,9 +227,11 @@ export default function Settings({
                             <p>
                                 {isAdmin
                                     ? 'Admin bisa melakukan semuanya: master data, akun pengguna, pembatalan transaksi, dan penghapusan aset.'
-                                    : 'Sekretaris mencatat barang masuk dan keluar, peralatan, cek stok, dan melihat laporan.'}
+                                    : isSubAdmin
+                                      ? 'Sub Admin punya semua akses inventaris, master data, pembatalan transaksi, dan penghapusan aset, kecuali mengelola akun pengguna.'
+                                      : 'Sekretaris mencatat barang masuk dan keluar, peralatan, cek stok, dan melihat laporan.'}
                             </p>
-                            {!isAdmin && (
+                            {!hasFullOperationalAccess && (
                                 <div className="flex flex-col gap-1.5">
                                     <span className="font-semibold text-ink-700">
                                         Akses tambahan dari Admin

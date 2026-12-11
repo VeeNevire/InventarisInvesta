@@ -15,7 +15,7 @@ import {
     UserIcon,
 } from '@/components/icons';
 import { MenuSearch } from '@/components/menu-search';
-import { formatNumber, initials } from '@/lib/format';
+import { formatNumber, formatRoleLabel, initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { dashboard, guide, logout } from '@/routes';
 import { show as itemShow } from '@/routes/items';
@@ -192,7 +192,7 @@ function UserMenu() {
     const user = usePage().props.auth.user;
     const [isOpen, setIsOpen] = useState(false);
     const containerRef = useDismiss(isOpen, () => setIsOpen(false));
-    const roleLabel = user?.role === 'admin' ? 'Admin' : 'Sekretaris';
+    const roleLabel = formatRoleLabel(user?.role);
     const itemClass =
         'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-ink-700 transition-colors hover:bg-ink-50 hover:text-ink-900';
 

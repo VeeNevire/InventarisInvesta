@@ -1,12 +1,14 @@
+export type UserRole = 'admin' | 'sub_admin' | 'sekretaris';
+
 export type User = {
     id: number;
     name: string;
     email: string;
-    role: 'admin' | 'sekretaris';
+    role: UserRole;
     show_guide_on_login: boolean;
 };
 
-/** Extra access an admin can tick for a Sekretaris; admins have all of it. */
+/** Extra access an admin can tick for a Sekretaris; Admins and Sub Admins have all of it. */
 export type Permission =
     | 'items.create'
     | 'items.update'

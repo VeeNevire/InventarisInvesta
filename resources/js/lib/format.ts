@@ -1,5 +1,7 @@
 const numberFormatter = new Intl.NumberFormat('id-ID');
 
+import type { UserRole } from '@/types';
+
 const months = [
     'Jan',
     'Feb',
@@ -83,4 +85,14 @@ export function initials(name: string): string {
         .slice(0, 2)
         .map((part) => part[0]?.toUpperCase())
         .join('');
+}
+
+const roleLabels: Record<UserRole, string> = {
+    admin: 'Admin',
+    sub_admin: 'Sub Admin',
+    sekretaris: 'Sekretaris',
+};
+
+export function formatRoleLabel(role?: UserRole | null): string {
+    return role ? roleLabels[role] : 'Sekretaris';
 }

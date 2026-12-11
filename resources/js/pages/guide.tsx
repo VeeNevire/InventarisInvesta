@@ -97,10 +97,12 @@ const sections: GuideSection[] = [
                     <>
                         <Term>Sekretaris</Term> mencatat barang masuk/keluar,
                         peralatan, dan cek stok, serta melihat laporan.{' '}
-                        <Term>Admin</Term> bisa semua itu, ditambah mengelola
-                        Master Data, membatalkan transaksi, dan menghapuskan
-                        aset. Admin juga bisa memberi Sekretaris tertentu akses
-                        tambahan, misalnya menambah atau menghapus barang.
+                        <Term>Sub Admin</Term> bisa semua itu, ditambah
+                        mengelola Master Data, membatalkan transaksi, dan
+                        menghapuskan aset. <Term>Admin</Term> punya seluruh
+                        akses Sub Admin ditambah mengelola akun pengguna. Admin
+                        juga bisa memberi Sekretaris tertentu akses tambahan,
+                        misalnya menambah atau menghapus barang.
                     </>
                 ),
             },
@@ -369,7 +371,7 @@ const sections: GuideSection[] = [
             },
             {
                 title: 'Pengguna',
-                body: 'Tambah akun Admin atau Sekretaris dan reset kata sandi. Untuk Sekretaris, centang akses tambahan yang boleh dipakainya. Harus selalu ada minimal satu Admin.',
+                body: 'Tambah akun Admin, Sub Admin, atau Sekretaris dan reset kata sandi. Untuk Sekretaris, centang akses tambahan yang boleh dipakainya. Harus selalu ada minimal satu Admin.',
             },
         ],
     },

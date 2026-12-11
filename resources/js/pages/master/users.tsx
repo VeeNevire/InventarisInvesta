@@ -8,16 +8,16 @@ import { Dialog, DialogFooter } from '@/components/ui/dialog';
 import { Field, inputClasses } from '@/components/ui/field';
 import { ListPagination, usePaginatedRows } from '@/components/ui/pagination';
 import { Badge } from '@/components/ui/status-badge';
-import { initials } from '@/lib/format';
+import { formatRoleLabel, initials } from '@/lib/format';
 import { destroy, store, update } from '@/routes/master/users';
 import { Select } from '@/components/ui/select';
-import type { Permission } from '@/types';
+import type { Permission, UserRole } from '@/types';
 
 type Account = {
     id: number;
     name: string;
     email: string;
-    role: 'admin' | 'sekretaris';
+    role: UserRole;
     permissions: Permission[];
     is_current: boolean;
     can_delete: boolean;
@@ -50,7 +50,7 @@ export default function Users({ users, permissionOptions }: UsersProps) {
     return (
         <MasterLayout
             title="Pengguna"
-            description="Akun yang bisa masuk ke aplikasi. Admin bisa melakukan semuanya; Sekretaris mencatat transaksi dan bisa diberi akses tambahan sesuai kepercayaan."
+            description="Akun yang bisa masuk ke aplikasi. Admin bisa melakukan semuanya; Sub Admin punya semua akses operasional dan master data; Sekretaris mencatat transaksi dan bisa diberi akses tambahan."
             actions={
                 <Button
                     icon={<PlusIcon className="size-[18px]" />}
@@ -97,13 +97,13 @@ export default function Users({ users, permissionOptions }: UsersProps) {
                                     tone={
                                         account.role === 'admin'
                                             ? 'blue'
-                                            : 'slate'
+                                            : account.role === 'sub_admin'
+                                              ? 'green'
+                                              : 'slate'
                                     }
                                     variant="soft"
                                 >
-                                    {account.role === 'admin'
-                                        ? 'Admin'
-                                        : 'Sekretaris'}
+                                    {formatRoleLabel(account.role)}
                                 </Badge>
                                 {account.role === 'sekretaris' && (
                                     <span className="mt-1 block text-xs text-ink-500">
@@ -218,10 +218,16 @@ export default function Users({ users, permissionOptions }: UsersProps) {
                                                 'Mencatat transaksi dan peralatan',
                                         },
                                         {
+                                            value: 'sub_admin',
+                                            label: 'Sub Admin',
+                                            description:
+                                                'Semua akses inventaris & master data, kecuali kelola pengguna',
+                                        },
+                                        {
                                             value: 'admin',
                                             label: 'Admin',
                                             description:
-                                                'Akses penuh, termasuk master data',
+                                                'Akses penuh, termasuk kelola akun pengguna',
                                         },
                                     ]}
                                 />
@@ -235,8 +241,9 @@ export default function Users({ users, permissionOptions }: UsersProps) {
                                 />
                             ) : (
                                 <p className="rounded-xl bg-brand-50 px-3.5 py-3 text-[13px] text-brand-800">
-                                    Admin otomatis punya semua akses, termasuk
-                                    mengelola akun pengguna.
+                                    {role === 'admin'
+                                        ? 'Admin otomatis punya semua akses, termasuk mengelola akun pengguna.'
+                                        : 'Sub Admin otomatis punya semua akses inventaris dan master data, kecuali mengelola akun pengguna.'}
                                 </p>
                             )}
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

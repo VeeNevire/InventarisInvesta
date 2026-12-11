@@ -2,6 +2,7 @@
 
 use App\Enums\AssetStatus;
 use App\Enums\Permission;
+use App\Enums\UserRole;
 use App\Models\Asset;
 use App\Models\Item;
 use App\Models\StockTransaction;
@@ -12,6 +13,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 beforeEach(function () {
     $this->seed(DatabaseSeeder::class);
     $this->admin = User::query()->where('email', 'admin@inventarisinvesta.test')->firstOrFail();
+    $this->subAdmin = User::query()->where('email', 'subadmin@inventarisinvesta.test')->firstOrFail();
     $this->secretary = User::query()->where('email', 'sekretaris@inventarisinvesta.test')->firstOrFail();
 });
 
@@ -182,4 +184,69 @@ test('shared props tell the interface what a secretary may do', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->where('auth.can', fn ($can) => $can['items.delete'] === true && $can['manage-users'] === true)
         );
+});
+
+test('sub admin has all operational and master data permissions without user management', function () {
+    $this->actingAs($this->subAdmin)
+        ->get(route('items.create'))
+        ->assertOk();
+
+    $this->get(route('master.employees.index'))->assertOk();
+    $this->get(route('master.categories.index'))->assertOk();
+    $this->get(route('master.users.index'))->assertForbidden();
+
+    $this->post(route('master.users.store'), [
+        'name' => 'Pengguna Baru',
+        'email' => 'baru@inventarisinvesta.test',
+        'role' => 'sekretaris',
+        'password' => 'rahasia123',
+        'password_confirmation' => 'rahasia123',
+    ])->assertForbidden();
+
+    $this->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('auth.can', fn ($can) => $can['items.create'] === true
+                && $can['items.delete'] === true
+                && $can['master.categories'] === true
+                && $can['manage-users'] === false)
+            ->where('auth.canAccessMasterData', true)
+        );
+
+    $this->get(route('settings.edit'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('grantedPermissions', [])
+        );
+});
+
+test('admins can create a sub admin and promoting a secretary drops ticked permissions', function () {
+    $this->actingAs($this->admin)
+        ->post(route('master.users.store'), [
+            'name' => 'Budi Sub Admin',
+            'email' => 'budi.subadmin@inventarisinvesta.test',
+            'role' => 'sub_admin',
+            'password' => 'rahasia123',
+            'password_confirmation' => 'rahasia123',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $created = User::query()->where('email', 'budi.subadmin@inventarisinvesta.test')->firstOrFail();
+
+    expect($created)
+        ->isSubAdmin()->toBeTrue()
+        ->role->toBe(UserRole::SubAdmin)
+        ->permissions->toBe([]);
+
+    grant($this->secretary, [Permission::CreateItems]);
+
+    $this->put(route('master.users.update', $this->secretary), [
+        'name' => $this->secretary->name,
+        'email' => $this->secretary->email,
+        'role' => 'sub_admin',
+        'permissions' => ['items.create'],
+    ])->assertSessionHasNoErrors();
+
+    expect($this->secretary->refresh())
+        ->isSubAdmin()->toBeTrue()
+        ->permissions->toBe([]);
 });
