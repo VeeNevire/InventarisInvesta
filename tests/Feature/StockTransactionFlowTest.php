@@ -356,6 +356,43 @@ test('the receipt must be an image', function () {
         ->assertSessionHasErrors('receipt');
 });
 
+test('outgoing goods can carry a shipping receipt photo', function () {
+    Storage::fake('local');
+    $employee = Employee::query()->where('name', 'Budi Santoso')->firstOrFail();
+
+    $this->actingAs($this->secretary)
+        ->post(route('transactions.outgoing.store'), [
+            'pic_name' => 'Ayu Lestari',
+            'transacted_on' => now()->toDateString(),
+            'employee_id' => $employee->id,
+            'purpose' => 'Kirim hampers klien',
+            'receipt' => UploadedFile::fake()->image('resi.jpg', 800, 1200),
+            'lines' => [['item_id' => $this->calendar->id, 'quantity' => 3]],
+        ])
+        ->assertRedirect(route('transactions.index'));
+
+    $transaction = StockTransaction::query()->latest('id')->firstOrFail();
+
+    Storage::disk('local')->assertExists($transaction->receipt_path);
+
+    $this->get(route('transactions.receipt', $transaction->number))->assertOk();
+});
+
+test('the outgoing receipt must be an image', function () {
+    $employee = Employee::query()->where('name', 'Budi Santoso')->firstOrFail();
+
+    $this->actingAs($this->secretary)
+        ->post(route('transactions.outgoing.store'), [
+            'pic_name' => 'Ayu Lestari',
+            'transacted_on' => now()->toDateString(),
+            'employee_id' => $employee->id,
+            'purpose' => 'Kirim hampers klien',
+            'receipt' => UploadedFile::fake()->create('resi.pdf', 100, 'application/pdf'),
+            'lines' => [['item_id' => $this->calendar->id, 'quantity' => 3]],
+        ])
+        ->assertSessionHasErrors('receipt');
+});
+
 test('a new item can be created while recording incoming goods', function () {
     $calendarType = Category::query()->where('code', 'KAL')->firstOrFail();
 

@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class TransactionReceiptController extends Controller
 {
     /**
-     * Show the receipt photo of an incoming transaction. Receipts live on the
+     * Show the receipt photo (nota or resi) of a transaction. Receipts live on the
      * private disk, so they are only reachable by signed-in users.
      */
     public function __invoke(StockTransaction $transaction): StreamedResponse

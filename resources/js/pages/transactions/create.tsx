@@ -174,6 +174,51 @@ export default function TransactionCreate({
 
     const errors = form.errors as Record<string, string | undefined>;
 
+    const draftKey = `${DRAFT_STORAGE_PREFIX}${type}`;
+    const hasCheckedDraft = useRef(false);
+    const [isDraftRestored, setIsDraftRestored] = useState(false);
+
+    useEffect(() => {
+        if (editing) {
+            return;
+        }
+
+        const draft = readDraft(draftKey);
+        hasCheckedDraft.current = true;
+
+        if (!draft) {
+            return;
+        }
+
+        form.setData({
+            ...draft,
+            receipt: null,
+            lines: draft.lines
+                .filter((line) => !line.item_id || itemsById.has(line.item_id))
+                .map((line) => ({ ...line, key: nextKey(), photo: null })),
+        });
+        setIsDraftRestored(true);
+    }, []);
+
+    useEffect(() => {
+        if (editing || !hasCheckedDraft.current) {
+            return;
+        }
+
+        if (form.isDirty) {
+            writeDraft(draftKey, form.data);
+        } else {
+            removeDraft(draftKey);
+        }
+    }, [editing, draftKey, form.data, form.isDirty]);
+
+    function discardDraft() {
+        removeDraft(draftKey);
+        form.reset();
+        form.clearErrors();
+        setIsDraftRestored(false);
+    }
+
     function addExistingItem(item: FormItemOption) {
         form.setData('lines', [
             ...form.data.lines,
@@ -270,11 +315,11 @@ export default function TransactionCreate({
             transacted_on: data.transacted_on,
             notes: data.notes,
             pic_name: data.pic_name,
+            receipt: data.receipt,
             ...(isIncoming
                 ? {
                       purchased_on: data.purchased_on,
                       supplier_name: data.supplier_name,
-                      receipt: data.receipt,
                   }
                 : {
                       purpose: data.purpose,
@@ -306,7 +351,14 @@ export default function TransactionCreate({
             : (isIncoming ? incomingStore : outgoingStore).url();
 
         // Sent as POST with `_method: put` so the receipt photo can still be uploaded.
-        form.post(url, { preserveScroll: true });
+        form.post(url, {
+            preserveScroll: true,
+            onSuccess: () => {
+                if (!editing) {
+                    removeDraft(draftKey);
+                }
+            },
+        });
     }
 
     const title = editing
@@ -368,6 +420,27 @@ export default function TransactionCreate({
                 </div>
             )}
 
+            {isDraftRestored && (
+                <div className="mb-4 flex flex-col gap-3 rounded-xl bg-brand-50 px-3.5 py-3 text-[13px] text-brand-800 sm:flex-row sm:items-center sm:justify-between">
+                    <span className="flex gap-2.5">
+                        <RefreshIcon className="mt-0.5 size-4 shrink-0" />
+                        <span>
+                            Isian yang belum disimpan dipulihkan.
+                            {isIncoming
+                                ? ' Foto nota dan foto barang perlu dipilih ulang.'
+                                : ' Foto resi perlu dipilih ulang.'}
+                        </span>
+                    </span>
+                    <button
+                        type="button"
+                        onClick={discardDraft}
+                        className="shrink-0 self-start rounded-lg px-2.5 py-1.5 font-semibold text-brand-700 hover:bg-white sm:self-auto"
+                    >
+                        Kosongkan form
+                    </button>
+                </div>
+            )}
+
             {isIncoming ? (
                 <FormNotes
                     id="incoming"
@@ -406,7 +479,11 @@ export default function TransactionCreate({
                         <CardHeader title="Detail transaksi" />
                         <div className="grid grid-cols-1 gap-4 px-5 pb-5 md:grid-cols-2">
                             <Field
-                                label="Tanggal terima barang"
+                                label={
+                                    isIncoming
+                                        ? 'Tanggal terima barang'
+                                        : 'Tanggal Keluar Barang'
+                                }
                                 htmlFor="transacted_on"
                                 error={errors.transacted_on}
                             >
@@ -496,7 +573,7 @@ export default function TransactionCreate({
                             ) : (
                                 <>
                                     <Field
-                                        label="PIC / yang mengeluarkan barang"
+                                        label="PIC yang mengeluarkan barang"
                                         htmlFor="pic_name"
                                         hint="Pilih dari karyawan atau pengguna"
                                         error={errors.pic_name}
@@ -580,32 +657,32 @@ export default function TransactionCreate({
                                 />
                             </Field>
 
-                            {isIncoming && (
-                                <div className="md:col-span-2">
-                                    <ReceiptUpload
-                                        file={form.data.receipt}
-                                        error={errors.receipt}
-                                        onChange={(file) =>
-                                            form.setData('receipt', file)
-                                        }
-                                    />
-                                    {editing?.receipt_url &&
-                                        !form.data.receipt && (
-                                            <p className="mt-2 text-xs text-ink-500">
-                                                Nota lama tetap dipakai jika
-                                                tidak memilih foto baru.{' '}
-                                                <a
-                                                    href={editing.receipt_url}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    className="font-semibold text-brand-700 hover:underline"
-                                                >
-                                                    Lihat nota lama
-                                                </a>
-                                            </p>
-                                        )}
-                                </div>
-                            )}
+                            <div className="md:col-span-2">
+                                <ReceiptUpload
+                                    kind={isIncoming ? 'nota' : 'resi'}
+                                    file={form.data.receipt}
+                                    error={errors.receipt}
+                                    onChange={(file) =>
+                                        form.setData('receipt', file)
+                                    }
+                                />
+                                {editing?.receipt_url && !form.data.receipt && (
+                                    <p className="mt-2 text-xs text-ink-500">
+                                        {isIncoming ? 'Nota' : 'Resi'} lama
+                                        tetap dipakai jika tidak memilih foto
+                                        baru.{' '}
+                                        <a
+                                            href={editing.receipt_url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="font-semibold text-brand-700 hover:underline"
+                                        >
+                                            Lihat {isIncoming ? 'nota' : 'resi'}{' '}
+                                            lama
+                                        </a>
+                                    </p>
+                                )}
+                            </div>
                         </div>
                     </Card>
 
@@ -739,21 +816,19 @@ export default function TransactionCreate({
                                     {formatRupiah(summary.value)}
                                 </dd>
                             </div>
-                            {isIncoming && (
-                                <div className="flex justify-between py-2.5">
-                                    <dt className="text-ink-500">Foto nota</dt>
-                                    <dd
-                                        className={cn(
-                                            'font-semibold',
-                                            hasReceipt
-                                                ? 'text-ok'
-                                                : 'text-ink-400',
-                                        )}
-                                    >
-                                        {hasReceipt ? 'Terlampir' : 'Belum ada'}
-                                    </dd>
-                                </div>
-                            )}
+                            <div className="flex justify-between py-2.5">
+                                <dt className="text-ink-500">
+                                    {isIncoming ? 'Foto nota' : 'Foto resi'}
+                                </dt>
+                                <dd
+                                    className={cn(
+                                        'font-semibold',
+                                        hasReceipt ? 'text-ok' : 'text-ink-400',
+                                    )}
+                                >
+                                    {hasReceipt ? 'Terlampir' : 'Belum ada'}
+                                </dd>
+                            </div>
                         </dl>
 
                         {overdrawnLines.length > 0 && (
@@ -838,6 +913,51 @@ function effectiveUnitPrice(line: LineInput): string {
     return line.unit_price;
 }
 
+const DRAFT_STORAGE_PREFIX = 'transaction-draft:';
+
+/**
+ * Reads the unsaved form saved in this browser. Files cannot be stored, so
+ * the receipt and item photos come back empty.
+ */
+function readDraft(key: string): FormData | null {
+    try {
+        const stored = window.localStorage.getItem(key);
+
+        if (!stored) {
+            return null;
+        }
+
+        const draft = JSON.parse(stored) as FormData;
+
+        return Array.isArray(draft.lines) ? draft : null;
+    } catch {
+        return null;
+    }
+}
+
+function writeDraft(key: string, data: FormData): void {
+    try {
+        window.localStorage.setItem(
+            key,
+            JSON.stringify({
+                ...data,
+                receipt: null,
+                lines: data.lines.map((line) => ({ ...line, photo: null })),
+            }),
+        );
+    } catch {
+        // Storage may be full or unavailable; the form still works.
+    }
+}
+
+function removeDraft(key: string): void {
+    try {
+        window.localStorage.removeItem(key);
+    } catch {
+        // Ignore storage failures.
+    }
+}
+
 function existingLine(item: FormItemOption, isIncoming: boolean): LineInput {
     return {
         key: nextKey(),
@@ -906,17 +1026,106 @@ function Notice({
     );
 }
 
+type MoneyInputProps = {
+    id: string;
+    /** Plain number string, e.g. "1500000" or "1500.5". */
+    value: string;
+    onChange: (value: string) => void;
+    placeholder?: string;
+    className?: string;
+    'aria-invalid'?: boolean;
+};
+
+/**
+ * Rupiah amount field that shows thousand separators while typing
+ * (1.500.000), but hands the form a plain number string.
+ */
+function MoneyInput({ value, onChange, ...props }: MoneyInputProps) {
+    const inputRef = useRef<HTMLInputElement>(null);
+    const caretFromEnd = useRef<number | null>(null);
+    const displayed = formatMoneyInput(value);
+
+    useEffect(() => {
+        const input = inputRef.current;
+
+        if (input && caretFromEnd.current !== null) {
+            const caret = Math.max(0, displayed.length - caretFromEnd.current);
+            input.setSelectionRange(caret, caret);
+            caretFromEnd.current = null;
+        }
+    }, [displayed]);
+
+    function handleChange(event: ChangeEvent<HTMLInputElement>) {
+        const typed = event.target.value;
+        caretFromEnd.current =
+            typed.length - (event.target.selectionStart ?? typed.length);
+        onChange(parseMoneyInput(typed));
+    }
+
+    return (
+        <input
+            {...props}
+            ref={inputRef}
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            value={displayed}
+            onChange={handleChange}
+        />
+    );
+}
+
+/** "1500000.5" → "1.500.000,5" */
+function formatMoneyInput(value: string): string {
+    if (value === '') {
+        return '';
+    }
+
+    const [whole, fraction] = value.split('.');
+    const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
+    return fraction === undefined ? grouped : `${grouped},${fraction}`;
+}
+
+/** "1.500.000,5" → "1500000.5"; dots are thousand separators, a comma is the decimal mark. */
+function parseMoneyInput(typed: string): string {
+    const [whole, ...rest] = typed.replace(/[^\d,]/g, '').split(',');
+    const digits = whole.replace(/^0+(?=\d)/, '');
+
+    if (rest.length === 0) {
+        return digits;
+    }
+
+    return `${digits || '0'}.${rest.join('').slice(0, 2)}`;
+}
+
 type ReceiptUploadProps = {
+    /** "nota" for goods received from a supplier, "resi" for goods sent out. */
+    kind: 'nota' | 'resi';
     file: File | null;
     error?: string;
     onChange: (file: File | null) => void;
 };
 
+const receiptCopy = {
+    nota: {
+        title: 'Foto Bukti Barang',
+        hint: 'Foto Barang saat diterima',
+        cta: 'Unggah Atau Foto Barang',
+    },
+    resi: {
+        title: 'Foto Resi Barang Keluar',
+        hint: 'Opsional · foto resi atau bukti serah terima',
+        cta: 'Unggah Atau Foto Resi',
+    },
+};
+
 /**
- * Photo of the supplier's receipt (nota). Accepts a click or a dropped image
- * and shows a preview before the form is sent.
+ * Photo of the supplier's receipt (nota) or the shipping receipt (resi).
+ * Accepts a click or a dropped image and shows a preview before the form is sent.
  */
-function ReceiptUpload({ file, error, onChange }: ReceiptUploadProps) {
+function ReceiptUpload({ kind, file, error, onChange }: ReceiptUploadProps) {
+    const copy = receiptCopy[kind];
     const inputRef = useRef<HTMLInputElement>(null);
     const [preview, setPreview] = useState<string | null>(null);
     const [localError, setLocalError] = useState<string | null>(null);
@@ -943,13 +1152,13 @@ function ReceiptUpload({ file, error, onChange }: ReceiptUploadProps) {
         if (
             !['image/jpeg', 'image/png', 'image/webp'].includes(candidate.type)
         ) {
-            setLocalError('Foto nota harus JPG, PNG, atau WEBP.');
+            setLocalError(`Foto ${kind} harus JPG, PNG, atau WEBP.`);
 
             return;
         }
 
         if (candidate.size > MAX_RECEIPT_BYTES) {
-            setLocalError('Ukuran foto nota maksimal 5 MB.');
+            setLocalError(`Ukuran foto ${kind} maksimal 5 MB.`);
 
             return;
         }
@@ -970,11 +1179,9 @@ function ReceiptUpload({ file, error, onChange }: ReceiptUploadProps) {
             <div className="flex items-baseline justify-between gap-2">
                 <span className="flex flex-col gap-0.5">
                     <span className="text-sm font-medium text-ink-700">
-                        Foto Bukti Barang
+                        {copy.title}
                     </span>
-                    <span className="text-xs text-ink-500">
-                       Foto Barang saat diterima
-                    </span>
+                    <span className="text-xs text-ink-500">{copy.hint}</span>
                 </span>
                 <span className="text-xs text-ink-500">
                     JPG, PNG, WEBP · maks. 5 MB
@@ -994,7 +1201,7 @@ function ReceiptUpload({ file, error, onChange }: ReceiptUploadProps) {
                 <div className="flex items-center gap-4 rounded-2xl border border-ink-200 bg-white p-3">
                     <img
                         src={preview}
-                        alt="Pratinjau foto nota"
+                        alt={`Pratinjau foto ${kind}`}
                         className="size-24 shrink-0 rounded-xl bg-ink-50 object-cover"
                     />
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -1051,7 +1258,7 @@ function ReceiptUpload({ file, error, onChange }: ReceiptUploadProps) {
                         <ImageIcon />
                     </span>
                     <span className="text-sm font-semibold text-ink-900">
-                        Unggah Atau Foto Barang
+                        {copy.cta}
                     </span>
                     <span className="text-xs text-ink-500">
                         Klik untuk memilih file, atau tarik foto ke sini. Di HP
@@ -1440,14 +1647,11 @@ function LineRow({
                             >
                                 Harga satuan (Rp)
                             </label>
-                            <input
+                            <MoneyInput
                                 id={`line-${index}-price`}
-                                type="number"
-                                inputMode="decimal"
-                                min={0}
                                 value={line.unit_price}
-                                onChange={(event) =>
-                                    onChange({ unit_price: event.target.value })
+                                onChange={(value) =>
+                                    onChange({ unit_price: value })
                                 }
                                 aria-invalid={Boolean(errorFor('unit_price'))}
                                 className={cn(inputClasses, 'tabular-nums')}
@@ -1468,22 +1672,21 @@ function LineRow({
                                 )}
                             </label>
                             <div className="relative">
-                                <input
+                                <MoneyInput
                                     id={`line-${index}-subtotal`}
-                                    type="number"
-                                    inputMode="decimal"
-                                    min={0}
                                     value={
                                         isManualSubtotal
                                             ? line.subtotal
                                             : quantity * price > 0
-                                              ? String(quantity * price)
+                                              ? String(
+                                                    Math.round(
+                                                        quantity * price * 100,
+                                                    ) / 100,
+                                                )
                                               : ''
                                     }
-                                    onChange={(event) =>
-                                        onChange({
-                                            subtotal: event.target.value,
-                                        })
+                                    onChange={(value) =>
+                                        onChange({ subtotal: value })
                                     }
                                     placeholder="Otomatis"
                                     className={cn(
@@ -1600,7 +1803,7 @@ function LineRow({
                     </MiniField>
                     <MiniField
                         id={`line-${index}-new-location`}
-                        label="Lokasi rak"
+                        label="Lokasi"
                         hint="Opsional"
                         error={errorFor('new_item.location')}
                     >

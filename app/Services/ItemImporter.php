@@ -43,7 +43,7 @@ class ItemImporter
         'variant' => ['Varian', 18, 'text'],
         'category' => ['Subkategori*', 16, 'text'],
         'unit' => ['Satuan*', 10, 'text'],
-        'location' => ['Lokasi Rak', 14, 'text'],
+        'location' => ['Lokasi', 14, 'text'],
         'minimum_stock' => ['Stok Minimum', 13, 'int'],
         'notify_low_stock' => ['Notifikasi Stok Rendah', 14, 'text'],
         'description' => ['Keterangan', 30, 'text'],
@@ -60,6 +60,7 @@ class ItemImporter
      */
     private const LEGACY_LABELS = [
         'category' => ['Jenis Barang*'],
+        'location' => ['Lokasi Rak'],
     ];
 
     public function __construct(
@@ -366,7 +367,7 @@ class ItemImporter
             'name' => 'nama barang',
             'variant' => 'varian',
             'unit' => 'satuan',
-            'location' => 'lokasi rak',
+            'location' => 'lokasi',
             'minimum_stock' => 'stok minimum',
             'description' => 'keterangan',
             'opening_stock' => 'stok awal',
@@ -416,7 +417,7 @@ class ItemImporter
             ['Varian', 'Tidak', 'Ukuran, warna, atau tipe. Nama + varian yang sama dianggap barang yang sama.', 'A4 80 gram'],
             ['Subkategori', 'Ya', 'Kode subkategori dari sheet "Daftar Kategori" (nama subkategori juga diterima). Kode barang dibuat otomatis dari kategori dan subkategori ini.', 'HVS'],
             ['Satuan', 'Ya', 'Satuan hitung, maksimal 20 huruf.', 'rim'],
-            ['Lokasi Rak', 'Tidak', 'Tempat penyimpanan di gudang.', 'Rak A-2'],
+            ['Lokasi', 'Tidak', 'Tempat penyimpanan di gudang.', 'Rak A-2'],
             ['Stok Minimum', 'Tidak', 'Batas stok rendah. Kosong = 0.', '5'],
             ['Notifikasi Stok Rendah', 'Tidak', 'Ya atau Tidak. Kosong = Ya.', 'Ya'],
             ['Keterangan', 'Tidak', 'Catatan tambahan.', ''],

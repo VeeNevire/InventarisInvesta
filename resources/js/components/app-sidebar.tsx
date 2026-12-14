@@ -196,9 +196,11 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                         >
                             <SectionLabel>Lainnya</SectionLabel>
                             {masterSections.length > 0 && (
-                                <button
-                                    type="button"
-                                    onClick={() => setPanel('master')}
+                                <a
+                                    href={masterSections[0].href}
+                                    target="_blank"
+                                    rel="noopener"
+                                    onClick={onNavigate}
                                     data-tour="nav-master"
                                     className={cn(
                                         'group flex h-10 items-center gap-3 rounded-xl px-2.5 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600',
@@ -217,7 +219,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                                         Master Data
                                     </span>
                                     <ChevronRightIcon className="size-4 text-ink-400 transition-transform group-hover:translate-x-0.5" />
-                                </button>
+                                </a>
                             )}
                             {secondary.map((entry) => (
                                 <SidebarLink
@@ -290,7 +292,10 @@ function MasterDataPanel({
                 </p>
             </div>
 
-            <nav aria-label="Master Data" className="flex min-h-0 flex-1 flex-col">
+            <nav
+                aria-label="Master Data"
+                className="flex min-h-0 flex-1 flex-col"
+            >
                 <SectionLabel>Daftar</SectionLabel>
                 <div className="-mx-4 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-4">
                     {sections.map((section) => {
@@ -305,7 +310,9 @@ function MasterDataPanel({
                                 aria-current={isActive ? 'page' : undefined}
                                 className={cn(
                                     'group relative flex items-center gap-3 rounded-xl px-2.5 py-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600',
-                                    isActive ? 'bg-brand-50' : 'hover:bg-ink-50',
+                                    isActive
+                                        ? 'bg-brand-50'
+                                        : 'hover:bg-ink-50',
                                 )}
                             >
                                 {isActive && (

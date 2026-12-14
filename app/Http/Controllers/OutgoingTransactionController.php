@@ -12,9 +12,13 @@ use App\Services\StockLedger;
 use App\Support\TransactionFormOptions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class OutgoingTransactionController extends Controller
 {
@@ -58,7 +62,7 @@ class OutgoingTransactionController extends Controller
                 'employee_id' => $transaction->employee_id,
                 'purpose' => $transaction->purpose ?? '',
                 'notes' => $transaction->notes ?? '',
-                'receipt_url' => null,
+                'receipt_url' => $transaction->receipt_path ? route('transactions.receipt', $transaction->number, absolute: false) : null,
                 'lines' => $transaction->lines->map(fn (StockTransactionLine $line): array => [
                     'item_id' => $line->item_id,
                     'quantity' => -$line->quantity,
@@ -70,12 +74,12 @@ class OutgoingTransactionController extends Controller
 
     public function store(StoreOutgoingTransactionRequest $request, StockLedger $ledger): RedirectResponse
     {
-        $transaction = $ledger->record(
+        $transaction = $this->persist($request, fn (array $attributes): StockTransaction => $ledger->record(
             StockTransactionType::Keluar,
-            $this->attributes($request),
+            $attributes,
             $request->validated('lines'),
             $request->user(),
-        );
+        ));
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -89,7 +93,17 @@ class OutgoingTransactionController extends Controller
     {
         abort_unless($transaction->type === StockTransactionType::Keluar, 404);
 
-        $ledger->revise($transaction, $this->attributes($request), $request->validated('lines'));
+        $previousReceiptPath = $transaction->receipt_path;
+
+        $this->persist($request, fn (array $attributes): StockTransaction => $ledger->revise(
+            $transaction,
+            [...$attributes, 'receipt_path' => $attributes['receipt_path'] ?? $previousReceiptPath],
+            $request->validated('lines'),
+        ));
+
+        if ($transaction->receipt_path !== $previousReceiptPath && $previousReceiptPath) {
+            Storage::disk('local')->delete($previousReceiptPath);
+        }
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -97,6 +111,34 @@ class OutgoingTransactionController extends Controller
         ]);
 
         return to_route('transactions.index');
+    }
+
+    /**
+     * Store the receipt photo, then hand the transaction details to the ledger.
+     * The photo is removed again when saving fails.
+     *
+     * @param  callable(array<string, mixed>): StockTransaction  $save
+     */
+    private function persist(StoreOutgoingTransactionRequest $request, callable $save): StockTransaction
+    {
+        $receipt = $request->file('receipt');
+
+        // The temp upload can vanish before it is stored (e.g. antivirus); fail with a clear message.
+        if ($receipt instanceof UploadedFile && ! $receipt->getRealPath()) {
+            throw ValidationException::withMessages(['receipt' => 'Foto resi gagal terunggah. Pilih ulang fotonya lalu simpan lagi.']);
+        }
+
+        $receiptPath = $receipt?->store('receipts', 'local');
+
+        try {
+            return $save([...$this->attributes($request), 'receipt_path' => $receiptPath]);
+        } catch (Throwable $exception) {
+            if ($receiptPath) {
+                Storage::disk('local')->delete($receiptPath);
+            }
+
+            throw $exception;
+        }
     }
 
     /**

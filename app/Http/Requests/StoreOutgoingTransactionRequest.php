@@ -2,8 +2,8 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Contracts\Validation\ValidationRule;
 use App\Support\TransactionFormOptions;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -32,6 +32,7 @@ class StoreOutgoingTransactionRequest extends FormRequest
             'pic_name' => ['required', 'string', Rule::in(app(TransactionFormOptions::class)->pics())],
             'purpose' => ['required', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:500'],
+            'receipt' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'lines' => ['required', 'array', 'min:1', 'max:50'],
             'lines.*.item_id' => ['required', 'integer', 'distinct', 'exists:items,id'],
             'lines.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
@@ -55,6 +56,9 @@ class StoreOutgoingTransactionRequest extends FormRequest
             'lines.*.item_id.distinct' => 'Barang ini sudah ada di daftar.',
             'lines.*.quantity.required' => 'Isi jumlahnya.',
             'lines.*.quantity.min' => 'Jumlah minimal 1.',
+            'receipt.image' => 'Bukti resi harus berupa foto.',
+            'receipt.mimes' => 'Foto resi harus JPG, PNG, atau WEBP.',
+            'receipt.max' => 'Ukuran foto resi maksimal 5 MB.',
         ];
     }
 }

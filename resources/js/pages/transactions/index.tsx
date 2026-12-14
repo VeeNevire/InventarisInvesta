@@ -304,6 +304,8 @@ function TransactionRow({
     );
     const firstLine = transaction.lines[0];
     const panelId = `transaction-${transaction.id}`;
+    const receiptLabel =
+        transaction.type.value === 'keluar' ? 'Foto resi' : 'Foto nota';
 
     return (
         <li className={cn(transaction.is_cancelled && 'bg-ink-50/60')}>
@@ -449,14 +451,14 @@ function TransactionRow({
                         >
                             <img
                                 src={transaction.receipt_url}
-                                alt={`Foto nota ${transaction.number}`}
+                                alt={`${receiptLabel} ${transaction.number}`}
                                 loading="lazy"
                                 className="size-16 rounded-xl bg-ink-50 object-cover"
                             />
                             <span className="flex flex-col gap-0.5">
                                 <span className="flex items-center gap-1.5 text-sm font-semibold text-ink-900 group-hover:text-brand-700">
                                     <ImageIcon className="size-4" />
-                                    Foto nota
+                                    {receiptLabel}
                                 </span>
                                 <span className="text-xs text-ink-500">
                                     Klik untuk melihat ukuran penuh

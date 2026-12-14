@@ -372,7 +372,7 @@ export default function ItemForm({
                                     />
                                 </Field>
                                 <Field
-                                    label="Lokasi rak"
+                                    label="Lokasi"
                                     htmlFor="location"
                                     hint="Opsional"
                                     error={errors.location}

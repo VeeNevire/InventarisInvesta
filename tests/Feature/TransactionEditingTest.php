@@ -116,6 +116,54 @@ test('editing an incoming transaction keeps its receipt when no new photo is cho
     Storage::disk('local')->assertExists($transaction->receipt_path);
 });
 
+test('editing an outgoing transaction replaces its receipt with a newly chosen photo', function () {
+    Storage::fake('local');
+    $transaction = ($this->recordOutgoing)(30);
+    $oldPath = UploadedFile::fake()->image('resi-lama.jpg')->store('receipts', 'local');
+    $transaction->update(['receipt_path' => $oldPath]);
+
+    $this->actingAs($this->secretary)
+        ->put(route('transactions.outgoing.update', $transaction->number), [
+            'transacted_on' => now()->toDateString(),
+            'employee_id' => $this->employee->id,
+            'purpose' => 'Hampers klien',
+            'pic_name' => 'Ayu Lestari',
+            'receipt' => UploadedFile::fake()->image('resi-baru.jpg'),
+            'lines' => [['item_id' => $this->calendar->id, 'quantity' => 30]],
+        ])
+        ->assertRedirect(route('transactions.index'));
+
+    $newPath = $transaction->refresh()->receipt_path;
+
+    expect($newPath)->not->toBeNull()->not->toBe($oldPath);
+    Storage::disk('local')->assertExists($newPath);
+    Storage::disk('local')->assertMissing($oldPath);
+});
+
+test('editing an outgoing transaction keeps its receipt when no new photo is chosen', function () {
+    Storage::fake('local');
+    $transaction = ($this->recordOutgoing)(30);
+    $path = UploadedFile::fake()->image('resi.jpg')->store('receipts', 'local');
+    $transaction->update(['receipt_path' => $path]);
+
+    $this->actingAs($this->secretary)
+        ->get(route('transactions.outgoing.edit', $transaction->number))
+        ->assertInertia(fn (Assert $page) => $page->where('editing.receipt_url', route('transactions.receipt', $transaction->number, absolute: false)));
+
+    $this->actingAs($this->secretary)
+        ->put(route('transactions.outgoing.update', $transaction->number), [
+            'transacted_on' => now()->toDateString(),
+            'employee_id' => $this->employee->id,
+            'purpose' => 'Hampers klien',
+            'pic_name' => 'Ayu Lestari',
+            'lines' => [['item_id' => $this->calendar->id, 'quantity' => 10]],
+        ])
+        ->assertRedirect(route('transactions.index'));
+
+    expect($transaction->refresh()->receipt_path)->toBe($path);
+    Storage::disk('local')->assertExists($path);
+});
+
 test('transactions cannot be edited once editing is switched off', function () {
     config(['inventory.transaction_editing' => false]);
     $transaction = ($this->recordOutgoing)(30);
